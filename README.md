@@ -1,5 +1,7 @@
 # Full-Duplex UART Controller (BMC-class)
 
+**v0.1.1** (2026-12-08) · see [CHANGELOG.md](CHANGELOG.md)
+
 A fully synthesizable, register-configurable full-duplex UART controller written
 in SystemVerilog, targeted at server **Baseboard Management Controller (BMC)**
 applications. Baud rate, data-bit width, parity mode and stop-bit count are all
@@ -56,7 +58,7 @@ uart_cl/
 │   ├── uart_top.sv         # FIFOs, flow control, register file (top level)
 │   └── uart_16550_bridge.sv# additive 16550-compatible register front-end
 ├── tb/
-│   ├── uart_top_tb.sv      # directed self-checking regression (Parts A-I)
+│   ├── uart_top_tb.sv      # directed self-checking regression (Parts A-J)
 │   ├── uart_16550_tb.sv    # 16550 compatibility testbench
 │   ├── uart_random_tb.sv   # constrained-random TB + independent TX checker
 │   ├── uart_tx_checker.sv  # independent UART transmitter checker
@@ -67,6 +69,7 @@ uart_cl/
 ├── docs/
 │   └── register_map.md     # detailed register documentation
 ├── sim/                    # build & simulation artifacts (generated)
+├── CHANGELOG.md            # release history
 └── Makefile
 ```
 
@@ -137,8 +140,11 @@ Example: for `f_clk = 50 MHz`, `115200` baud → `BAUD_DIV = round(50e6/(115200*
 
 Accessed through a standard **APB4** slave port (`PSEL/PENABLE/PWRITE/PADDR/
 PWDATA/PSTRB/PPROT → PRDATA/PREADY/PSLVERR`). The slave is zero-wait-state
-(`PREADY` tied high), honours byte strobes (`PSTRB`) on writes, and asserts
-`PSLVERR` for accesses to unmapped offsets. Reading `RXDATA` pops the RX buffer.
+(`PREADY` tied high) and honours byte strobes (`PSTRB`) on writes. `PSLVERR` is
+asserted for unmapped offsets, misaligned addresses (`PADDR[1:0] != 0`) and
+writes to read-only registers, and a rejected access has no side effect
+(no register update, no FIFO push or pop). Reading `RXDATA` pops one byte from
+the RX FIFO.
 
 
 | Offset | Name            | Access | Description                                             |
@@ -276,6 +282,10 @@ stale binary.
   `cfg_active_o` unchanged until both directions drain, then applies; writes to
   every read-only register are rejected with `PSLVERR` and change nothing;
   misaligned and unmapped accesses are rejected; `CTRL[RST_ERR]` always reads 0.
+* **Part J – FCR watermarks and FIFO clears:** all four RX/TX watermark indexes
+  are decoded and the TX-level interrupt threshold follows them; `FCR` writes
+  that do not strobe byte lane 0 change nothing; the RX and TX clear pulses
+  empty their FIFOs. The final suite reports **1093 checks, 0 failures**.
 
 `tb/uart_16550_tb.sv` checks the compatibility wrapper: DLAB/DLL/DLM, THR→RBR
 through the internal loopback, LSR DR/THRE/TEMT/parity bits, IER→IIR priority
@@ -358,9 +368,11 @@ gtkwave sim/uart_demo_tb.vcd scripts/uart_demo.gtkw
 make waves
 ```
 
-The save file groups the clock/reset, register bus, transmitter (state, `txd`),
-receiver (state, `rx_data`, `rx_valid`) and error/baud signals so the full
-transaction can be confirmed visually. `make waves-full` opens the complete
+The save file groups the clock/reset, APB4 bus, transmitter (`tx_core_*` nets,
+`txd`, TX FIFO occupancy), receiver (`rx_core_*` nets, `rx_busy`, RX FIFO
+occupancy), flow control (`flow_en`, `cts_sync`, `rts_n`), the sticky error
+register, the shadowed active format and the baud tick, so the full transaction
+can be confirmed visually. `make waves-full` opens the complete
 configuration-sweep waveform.
 
 ---
@@ -409,3 +421,15 @@ A comprehensive technical analysis of the design and verification environment re
 * **Single Clock Domain**: Entire controller runs synchronous to `PCLK`. A 16-bit divisor accommodates standard baud rates (from 300 baud up to 1.5+ Mbaud) given common BMC bus frequencies (50 MHz – 100 MHz).
 * **Boot compatibility**: `uart_16550_bridge` lets unmodified 16550 drivers bind to the same core, while the custom map stays available for firmware that wants FIFO levels, watermark control and hardware flow control.
 
+---
+
+## Release history
+
+| Version | Date | Summary |
+|---------|------|---------|
+| **v0.1.1** | 2026-12-08 | Parameterized RX/TX FIFOs, hardware CTS/RTS flow control, shadowed `CONFIG`/`BAUD`, hardened APB4 responses (`PSLVERR` on misaligned and read-only writes), additive 16550-compatible bridge, independent transmitter checker and 200-frame constrained-random regression; 1093 + 72 + 428 checks and 59/59 functional bins. |
+| v0.1.0 | initial | Single-entry-hold UART: APB4 register file, 36 frame configurations, sticky error register, level interrupt; 910 checks, 45/45 bins. |
+
+See [CHANGELOG.md](CHANGELOG.md) for details, and
+[docs/register_map.md](docs/register_map.md) for the field-level register
+documentation.

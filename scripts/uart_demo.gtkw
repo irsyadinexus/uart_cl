@@ -27,32 +27,48 @@ uart_demo_tb.dut.PWDATA[31:0]
 uart_demo_tb.dut.PRDATA[31:0]
 @200
 @820
--TRANSMITTER
+-TRANSMITTER + TX FIFO
 @22
-uart_demo_tb.dut.tx_data[7:0]
+uart_demo_tb.dut.tx_core_data[7:0]
 @28
-uart_demo_tb.dut.tx_valid
-uart_demo_tb.dut.tx_ready
-uart_demo_tb.dut.tx_busy
+uart_demo_tb.dut.tx_core_valid
+uart_demo_tb.dut.tx_core_ready
 uart_demo_tb.dut.u_tx.state[2:0]
 uart_demo_tb.dut.txd
+uart_demo_tb.dut.tx_fifo_empty
+uart_demo_tb.dut.tx_fifo_full
+@22
+uart_demo_tb.dut.tx_fifo_level[4:0]
 @200
 @820
--RECEIVER
+-RECEIVER + RX FIFO
 @28
 uart_demo_tb.dut.rxd
 uart_demo_tb.dut.u_rx.state[2:0]
-@22
-uart_demo_tb.dut.rx_data[7:0]
-@28
-uart_demo_tb.dut.rx_valid
+uart_demo_tb.dut.rx_core_valid
 uart_demo_tb.dut.rx_busy
+@22
+uart_demo_tb.dut.rx_core_data[7:0]
+@28
+uart_demo_tb.dut.rx_fifo_empty
+uart_demo_tb.dut.rx_fifo_full
+@22
+uart_demo_tb.dut.rx_fifo_level[4:0]
 @200
 @820
--ERRORS / BAUD
+-FLOW CONTROL
+@28
+uart_demo_tb.dut.flow_en
+uart_demo_tb.dut.cts_sync
+uart_demo_tb.dut.rts_n
+@200
+@820
+-ERRORS / BAUD / CONFIG
 @22
 uart_demo_tb.dut.err_reg[3:0]
+uart_demo_tb.dut.cfg_active[5:0]
 @28
+uart_demo_tb.dut.cfg_pending
 uart_demo_tb.dut.u_baud.os_tick
 uart_demo_tb.dut.irq
 [pattern_trace] 1
