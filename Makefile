@@ -39,6 +39,13 @@ IV_LINT_FLAGS := -g2012 -Wall -I $(RTL_DIR)
 # int-vs-vector width in comparisons, filename==modulename).
 VL_WAIVE := -Wno-DECLFILENAME -Wno-UNUSEDPARAM -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC
 VL_FLAGS := --binary --timing --trace --top-module uart_top_tb +incdir+$(RTL_DIR) +incdir+$(TB_DIR) $(VL_WAIVE)
+VL_COV_DEFINE := +define+UART_COVERAGE
+
+# Some installs put verilator_coverage outside PATH even when the `verilator`
+# wrapper is on PATH; derive it from the tool's own root, with a PATH fallback.
+VERILATOR_ROOT ?= $(shell verilator --getenv VERILATOR_ROOT 2>/dev/null)
+VERILATOR_COVERAGE ?= $(if $(wildcard $(VERILATOR_ROOT)/bin/verilator_coverage),\
+                         $(VERILATOR_ROOT)/bin/verilator_coverage,verilator_coverage)
 
 # Icarus prints harmless "sorry" notes for `unique case` and always_comb
 # constant-select sensitivity; filter them so real messages stand out.
@@ -98,11 +105,12 @@ demo: dirs
 coverage: dirs
 	@echo "== Verilator coverage build =="
 	verilator --binary --coverage --assert --timing --top-module uart_top_tb \
-	    +incdir+$(RTL_DIR) +incdir+$(TB_DIR) $(VL_WAIVE) --Mdir $(SIM_DIR)/obj_cov -o Vuart_cov $(TB_TOP)
+	    $(VL_COV_DEFINE) +incdir+$(RTL_DIR) +incdir+$(TB_DIR) $(VL_WAIVE) \
+	    --Mdir $(SIM_DIR)/obj_cov -o Vuart_cov $(TB_TOP)
 	@echo "== Coverage run =="
 	./$(SIM_DIR)/obj_cov/Vuart_cov
 	@echo "== Coverage report =="
-	verilator_coverage --annotate $(SIM_DIR)/cov_annotated --annotate-min 1 coverage.dat
+	$(VERILATOR_COVERAGE) --annotate $(SIM_DIR)/cov_annotated --annotate-min 1 coverage.dat
 	@echo "Annotated sources in $(SIM_DIR)/cov_annotated/ (look for '%00' markers)"
 	@$(MAKE) --no-print-directory fcov
 

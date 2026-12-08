@@ -7,9 +7,9 @@ programmable through an addressable register file, and all standard line errors
 are detected and captured in a sticky, write-1-to-clear status register.
 
 The design is verified on **both Icarus Verilog and Verilator**, ships with a
-comprehensive self-checking testbench (900+ checks over 36 frame configurations),
-achieves **97 % line + toggle coverage**, and emits **GTKWave-viewable VCD**
-waveforms.
+comprehensive self-checking testbench (910 checks over 36 frame configurations),
+achieves **100 % line coverage** and **80.9 % toggle coverage** (Verilator
+5.054), and emits **GTKWave-viewable VCD** waveforms.
 
 ---
 
@@ -152,7 +152,7 @@ make clean
 Both simulators produce the same result:
 
 ```
- RESULT: 902 passed, 0 failed
+ RESULT: 910 passed, 0 failed
 ALL TESTS PASSED
 ```
 
@@ -173,11 +173,13 @@ ALL TESTS PASSED
 * **Part C – register/feature tests:** `CTRL[RST_ERR]` bulk clear, `IEN` and the
   level interrupt output, internal loopback mode, and the 2-stop-bit error paths.
 
-**Structural coverage:** `make coverage` reports **97 %** combined line + toggle
-coverage. The testbench harness is excluded from instrumentation (`// verilator
-coverage_off`) so the figure reflects the DUT, and the two unreachable `default:`
-FSM arms are likewise excluded and annotated. The residual gap is toggle
-coverage on the upper bits of the 32-bit bus that the RTL does not consume.
+**Structural coverage:** with Verilator 5.054, `make coverage` reports **100 %
+line coverage** (66/66), **80.9 % toggle coverage** (790/976), and **99.3 %
+branch coverage** (137/138). The testbench harness is excluded from
+instrumentation (`// verilator coverage_off`) so the figure reflects the DUT, and
+the two unreachable `default:` FSM arms are likewise excluded and annotated. The
+residual toggle gap is concentrated in unused upper bus bits, unexercised
+reset/disable paths, and the upper bits of the baud counter.
 
 **Functional coverage:** [tb/uart_fcov.sv](tb/uart_fcov.sv) is a monitor that
 expresses functional-coverage goals as SVA `cover property` points (Verilator
@@ -238,20 +240,21 @@ A comprehensive technical analysis of the design and verification environment re
 * **`uart_rx.sv`**:
   * **Clock Synchronization**: 2-stage synchronizer (`rxd_meta` $\to$ `rxd_sync`) on the asynchronous RX input prevents metastability.
   * **Majority-Vote Glitch Filter**: A 4-sample shift window rejects transient low pulses (must sample low on at least 3 out of 4 consecutive clocks) before initiating start-bit evaluation.
-  * **Mid-Bit Center Sampling**: Aligns to bit centers at sample tick 7 (`OS_MID = (16/2) - 1`), sampling each subsequent data and parity bit at sample 15 (`OS_MAX`).
+  * **Mid-Bit Center Sampling**: Aligns to bit centers at sample tick 7 (`OS_MID = (16/2) - 1`); start-bit validation and every subsequent data, parity, and stop-bit sample use that same `OS_MID` tick.
   * **Autonomous Break Detection**: Independent 8-bit timer (`break_tmr`) counts low periods across frame boundaries; asserts `err_break` upon reaching 200 oversample ticks ($\approx 12.5$ bit periods), reliably separating line breaks from framed zero bytes (`0x00`).
 * **`uart_top.sv`**: Seamlessly integrates the AMBA APB4 bus slave adapter with zero wait states (`PREADY = 1`). Incorporates combinational read-modify-write byte-lane masking (`PSTRB`), decode validation generating `PSLVERR` on unmapped offsets, a sticky Write-1-to-Clear (W1C) error register (`err_reg`), and a level-sensitive interrupt line (`irq`) masked by `IEN`.
 
 ### 2. Verification & Coverage Metrics
-* **Regression Suite**: The self-checking testbench ([tb/uart_top_tb.sv](tb/uart_top_tb.sv)) executes **903 check assertions with 0 failures** across both Icarus Verilog and Verilator:
+* **Regression Suite**: The self-checking testbench ([tb/uart_top_tb.sv](tb/uart_top_tb.sv)) executes **910 check assertions with 0 failures** across both Icarus Verilog and Verilator:
   * **Part A (Sweep)**: All 36 permutations of $4\text{ data bits} \times 3\text{ parity modes} \times 3\text{ stop modes}$ tested against 12 bit patterns (including edge cases `0x00`, `0xFF`, `0x55`, `0xAA`).
   * **Part B (Error Injection)**: Deterministic corruption of parity, stop bits (framing error), line holds (break), and unread overflows (overrun).
   * **Part C (Features)**: `CTRL.RST_ERR` one-shot clearing, `IEN` interrupt assertion/deassertion, internal digital loopback mode (`CTRL.LOOPBACK`), and 1.5/2 stop bit edge cases.
   * **Part D (Toggle)**: Full-width divisor toggles and counter wrap-around.
   * **Part E (Bus & Glitch)**: `PSLVERR` generation on unmapped address `0x24` and 2-cycle noise spike rejection.
+  * **Part F (Byte Lanes)**: Partial `PSTRB` writes to `TXDATA` and `ERROR` are ignored unless byte lane 0 is strobed.
 * **Coverage Results**:
   * **Functional Coverage**: **45/45 bins (100 %)** reported by [tb/uart_fcov.sv](tb/uart_fcov.sv) and [scripts/fcov_report.py](scripts/fcov_report.py).
-  * **Line + Toggle Coverage**: **98.00 %** (514/524 points covered) via Verilator coverage analysis.
+  * **Structural Coverage**: **100 % line** (66/66), **80.9 % toggle** (790/976), **99.3 % branch** (137/138), and **93.1 % expression** (149/160) with Verilator 5.054.
 
 ### 3. BMC Deployment Considerations
 * **Buffer Depth vs. Latency**: The design features a single-entry receive buffer (`rx_data`). In high-baud BMC Linux environments with significant interrupt servicing latency, software overruns can be mitigated by polling `STATUS.RX_VALID` in tight loops or extending the RX datapath with a parameterizable FIFO buffer (e.g., 16-entry 16550A style).

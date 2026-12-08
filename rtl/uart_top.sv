@@ -254,15 +254,18 @@ module uart_top
     if (reg_write) begin
       unique case (reg_addr)
         ADDR_TXDATA: begin
-          tx_valid = tx_ready;         // drop writes when not ready
-          tx_data  = reg_wdata[7:0];
+          // TXDATA is an 8-bit register in byte lane 0.  Ignore writes that
+          // do not strobe that lane; reg_wdata would otherwise be 0.
+          tx_valid = tx_ready & PSTRB[0];
+          tx_data  = PWDATA[7:0];
         end
         ADDR_ERROR: begin
-          err_w1c      = 1'b1;
-          err_w1c_mask = reg_wdata[3:0];
+          // W1C only applies to the bits selected by the lower byte lane.
+          err_w1c      = PSTRB[0];
+          err_w1c_mask = PWDATA[3:0];
         end
         ADDR_CTRL: begin
-          ctrl_clr = reg_wdata[3]; // CTRL[3]=RST_ERR
+          ctrl_clr = PWDATA[3] & PSTRB[0]; // CTRL[3]=RST_ERR
         end
         default: ;
       endcase

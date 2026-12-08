@@ -113,14 +113,19 @@ module uart_top_tb;
   // APB4 access tasks (SETUP then ACCESS phase; zero-wait-state slave).
   // Stimulus driven on negedge to avoid races with the posedge-sampled DUT.
   // --------------------------------------------------------------------------
-  task automatic bus_write(input logic [7:0] a, input logic [31:0] d);
+  task automatic bus_write_strb(input logic [7:0] a, input logic [31:0] d,
+                                input logic [3:0] strb);
     @(negedge clk);                 // SETUP phase
     psel = 1'b1; penable = 1'b0; pwrite = 1'b1;
-    paddr = a; pwdata = d; pstrb = 4'hF;
+    paddr = a; pwdata = d; pstrb = strb;
     @(negedge clk);                 // ACCESS phase asserted
     penable = 1'b1;
     @(negedge clk);                 // one posedge with PSEL&PENABLE -> write done
     psel = 1'b0; penable = 1'b0; pwrite = 1'b0; pstrb = 4'h0;
+  endtask
+
+  task automatic bus_write(input logic [7:0] a, input logic [31:0] d);
+    bus_write_strb(a, d, 4'hF);
   endtask
 
   task automatic bus_read(input logic [7:0] a, output logic [31:0] d);
@@ -571,6 +576,43 @@ module uart_top_tb;
     check(rd[7:0] === 8'h5A, "wrong byte after glitch");
     inject_mode = 1'b0;
 
+    // ---------------- Part F : APB byte-lane gating ----------------
+    $display("-- Part F: APB PSTRB lane gating --");
+
+    // (F1) TXDATA is in byte lane 0.  A write that strobes only lane 1 must
+    //      not start a transmission (and must not transmit the zero RMW data).
+    configure(8, PAR_NONE, 1);
+    drain_rx();
+    bus_write_strb(ADDR_TXDATA, 32'h0000AA00, 4'h2);
+    repeat (20*BIT_CLKS) @(posedge clk);
+    bus_read(ADDR_STATUS, rd);
+    check(rd[ST_TX_BUSY_BIT] === 1'b0, "TXDATA upper-lane write started TX");
+    check(rd[ST_RX_VALID_BIT] === 1'b0, "TXDATA upper-lane write transmitted data");
+    drain_rx();
+    send_check(8'hA5, 8, "pstrb-lane0-txdata");
+
+    // (F2) ERROR is in byte lane 0.  A write that strobes only lane 1 must not
+    //      clear sticky flags; a lane-0 write must still perform W1C.
+    configure(8, PAR_EVEN, 1);
+    inject_mode = 1'b1; rx_inject = 1'b1;
+    repeat (4) @(negedge clk);
+    drain_rx();
+    bus_write(ADDR_ERROR, 32'hF);
+    inject_frame(8'h5A, 8, PAR_EVEN, 1, 1'b1, 1'b0);
+    settle(8, 1);
+    bus_read(ADDR_ERROR, rd);
+    check(rd[ERR_PARITY_BIT] === 1'b1, "PSTRB setup: parity error not set");
+    bus_write_strb(ADDR_ERROR, 32'hF, 4'h2);   // lane 1 only: no clear
+    bus_read(ADDR_ERROR, rd);
+    check(rd[ERR_PARITY_BIT] === 1'b1,
+          "ERROR upper-lane write spuriously cleared flags");
+    bus_write_strb(ADDR_ERROR, 32'h1, 4'h1);   // lane 0: clear parity
+    bus_read(ADDR_ERROR, rd);
+    check(rd[ERR_PARITY_BIT] === 1'b0,
+          "ERROR lane-0 W1C did not clear parity");
+    drain_rx();
+    inject_mode = 1'b0;
+
     // ---------------- summary ----------------
     $display("==============================================================");
     $display(" RESULT: %0d passed, %0d failed", pass_cnt, fail_cnt);
@@ -590,9 +632,11 @@ module uart_top_tb;
   end
 
 `ifdef VERILATOR
+`ifdef UART_COVERAGE
   final begin
     $c("VerilatedCov::write(\"coverage.dat\");");
   end
+`endif
 `endif
 
 endmodule : uart_top_tb
