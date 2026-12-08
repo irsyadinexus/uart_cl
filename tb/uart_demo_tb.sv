@@ -29,7 +29,12 @@ module uart_demo_tb;
   logic [31:0] pwdata, prdata;
   logic [3:0]  pstrb;
   logic        pready, pslverr;
-  logic        txd, irq;
+  logic        txd, irq, rts_n;
+  logic [6:0]  status_o;
+  logic [3:0]  error_o;
+  logic [$clog2(16+1)-1:0] rx_level_o, tx_level_o;
+  logic        cts_sync_o, flow_en_o, apb_illegal_o;
+  logic [5:0]  cfg_active_o;
   wire         rxd = txd;             // external loopback
 
   uart_top #(.DIV_W(DIV_W)) dut (
@@ -37,7 +42,12 @@ module uart_demo_tb;
     .PSEL(psel), .PENABLE(penable), .PWRITE(pwrite),
     .PADDR(paddr), .PWDATA(pwdata), .PSTRB(pstrb), .PPROT(3'b000),
     .PRDATA(prdata), .PREADY(pready), .PSLVERR(pslverr),
-    .rxd(rxd), .txd(txd), .irq(irq)
+    .rxd(rxd), .txd(txd), .irq(irq),
+    .cts_n(1'b1), .rts_n(rts_n),
+    .status_o(status_o), .error_o(error_o),
+    .rx_level_o(rx_level_o), .tx_level_o(tx_level_o),
+    .cts_sync_o(cts_sync_o), .flow_en_o(flow_en_o), .cfg_active_o(cfg_active_o),
+    .apb_illegal_o(apb_illegal_o)
   );
 
   integer errors = 0;
@@ -51,7 +61,8 @@ module uart_demo_tb;
   task automatic bus_read(input logic [7:0] a, output logic [31:0] d);
     @(negedge clk); psel=1'b1; penable=1'b0; pwrite=1'b0; paddr=a;
     @(negedge clk); penable=1'b1;
-    @(negedge clk); d = prdata; psel=1'b0; penable=1'b0;
+    @(posedge clk); d = prdata;     // sample before the completing edge's updates
+    @(negedge clk); psel=1'b0; penable=1'b0;
   endtask
 
   task automatic send_byte(input logic [7:0] data);

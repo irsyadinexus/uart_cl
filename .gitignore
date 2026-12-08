@@ -3,7 +3,11 @@ build/
 obj_dir/
 sim/obj_vl/
 sim/obj_cov/
+sim/obj_cov_bridge/
+sim/obj_compat/
+sim/obj_rand/
 sim/cov_annotated/
+sim/cov_annotated_bridge/
 sim/*.vvp
 sim/*.vcd
 sim/*.out
@@ -20,3 +24,6 @@ coverage.dat
 # IDE & local agent state
 .claude/
 .vscode/
+# Verilator coverage databases
+coverage_custom.dat
+coverage_bridge.dat

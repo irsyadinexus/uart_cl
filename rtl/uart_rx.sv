@@ -272,8 +272,14 @@ module uart_rx
                 if (par_en && (rx_parity != exp_parity(shreg, n_data, parity_mode)))
                   err_parity <= 1'b1;
                 if (rxd_sync) begin
+                  // In this integration the consumer acknowledges every
+                  // delivered byte, so the core never sees an unread byte: an
+                  // overrun is reported by the RX FIFO instead.  The guard is
+                  // kept for standalone use and excluded from coverage.
+                  // verilator coverage_off
                   if (rx_valid && !rx_ack)
                     err_overrun <= 1'b1;
+                  // verilator coverage_on
                   rx_data  <= shreg;
                   rx_valid <= 1'b1;
                 end
@@ -291,8 +297,11 @@ module uart_rx
               if (par_en && (rx_parity != exp_parity(shreg, n_data, parity_mode)))
                 err_parity <= 1'b1;
               if (rxd_sync) begin
+                // verilator coverage_off
+                // (always acknowledged by the integrating top level)
                 if (rx_valid && !rx_ack)
                   err_overrun <= 1'b1;
+                // verilator coverage_on
                 rx_data  <= shreg;
                 rx_valid <= 1'b1;
               end

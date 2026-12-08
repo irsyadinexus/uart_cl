@@ -28,6 +28,11 @@ groups = [
     ("Frame configurations (data x parity x stop)", "cp_d"),
     ("Received data patterns",                      "cp_rx"),
     ("Error events",                                "cp_err"),
+    ("FIFO occupancy and level interrupts",         "cp_fifo"),
+    ("Hardware flow control",                       "cp_flow"),
+    ("Configuration shadowing",                     "cp_cfg"),
+    ("APB hardening",                               "cp_apb"),
+    ("16550 bridge",                                "cp_bridge"),
 ]
 
 total_hit = total = 0
